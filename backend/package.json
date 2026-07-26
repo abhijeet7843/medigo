@@ -7,7 +7,7 @@
     "start": "node server.js",
     "server": "nodemon server.js"
   },
-  "author": "",
+  "author": "Abhijeet Khurana",
   "license": "ISC",
   "description": "",
   "dependencies": {
