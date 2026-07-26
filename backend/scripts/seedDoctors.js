@@ -1,7 +1,10 @@
-import 'dotenv/config'
+import dotenv from 'dotenv'
 import bcrypt from 'bcrypt'
 import mongoose from 'mongoose'
 import doctorModel from '../models/doctorModel.js'
+
+dotenv.config({ path: '.env.local', override: true })
+dotenv.config()
 
 const doctorGroups = [
     {
@@ -49,7 +52,7 @@ const seedDoctors = async () => {
         throw new Error('MONGODB_URI is not configured')
     }
 
-    await mongoose.connect(`${process.env.MONGODB_URI}/prescripto`)
+    await mongoose.connect(process.env.MONGODB_URI)
     const password = await bcrypt.hash('DemoDoctor@123', 10)
     let created = 0
     let existing = 0
