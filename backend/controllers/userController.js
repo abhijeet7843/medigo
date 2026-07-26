@@ -1,6 +1,8 @@
 import jwt from "jsonwebtoken";
 import bcrypt from "bcrypt";
+import crypto from "crypto";
 import validator from "validator";
+import { OAuth2Client } from "google-auth-library";
 import userModel from "../models/userModel.js";
 import doctorModel from "../models/doctorModel.js";
 import appointmentModel from "../models/appointmentModel.js";
@@ -14,6 +16,9 @@ const razorpayInstance = new razorpay({
     key_id: process.env.RAZORPAY_KEY_ID,
     key_secret: process.env.RAZORPAY_KEY_SECRET,
 })
+
+const googleClientId = process.env.GOOGLE_CLIENT_ID || '82982592771-gvo83cq2o16uemod1rd3cra0pkhqplje.apps.googleusercontent.com'
+const googleClient = new OAuth2Client(googleClientId)
 
 // API to register user
 const registerUser = async (req, res) => {
@@ -81,6 +86,44 @@ const loginUser = async (req, res) => {
     } catch (error) {
         console.log(error)
         res.json({ success: false, message: error.message })
+    }
+}
+
+// API to authenticate a user with a Google ID token
+const googleLogin = async (req, res) => {
+    try {
+        const { credential } = req.body
+
+        if (!credential) {
+            return res.json({ success: false, message: 'Google credential is required' })
+        }
+
+        const ticket = await googleClient.verifyIdToken({
+            idToken: credential,
+            audience: googleClientId
+        })
+        const payload = ticket.getPayload()
+
+        if (!payload?.email || !payload.email_verified) {
+            return res.json({ success: false, message: 'Google account email could not be verified' })
+        }
+
+        let user = await userModel.findOne({ email: payload.email })
+
+        if (!user) {
+            user = await userModel.create({
+                name: payload.name || payload.email.split('@')[0],
+                email: payload.email,
+                image: payload.picture,
+                password: await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10)
+            })
+        }
+
+        const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET)
+        res.json({ success: true, token })
+    } catch (error) {
+        console.log(error)
+        res.json({ success: false, message: 'Google sign-in failed. Please try again.' })
     }
 }
 
@@ -346,6 +389,7 @@ const verifyStripe = async (req, res) => {
 
 export {
     loginUser,
+    googleLogin,
     registerUser,
     getProfile,
     updateProfile,
