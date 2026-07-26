@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from 'react'
+import React, { useContext, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { AppContext } from '../context/AppContext'
 import { assets } from '../assets/assets'
@@ -16,6 +16,8 @@ const Appointment = () => {
     const [docSlots, setDocSlots] = useState([])
     const [slotIndex, setSlotIndex] = useState(0)
     const [slotTime, setSlotTime] = useState('')
+    const [isBooking, setIsBooking] = useState(false)
+    const bookingLock = useRef(false)
 
     const navigate = useNavigate()
 
@@ -87,10 +89,20 @@ const Appointment = () => {
 
     const bookAppointment = async () => {
 
+        // Prevent repeat clicks before React has time to redraw the button.
+        if (bookingLock.current) return
+
         if (!token) {
             toast.warning('Login to book appointment')
             return navigate('/login')
         }
+
+        if (!slotTime) {
+            return toast.warning('Please select an appointment time')
+        }
+
+        bookingLock.current = true
+        setIsBooking(true)
 
         const date = docSlots[slotIndex][0].datetime
 
@@ -114,6 +126,9 @@ const Appointment = () => {
         } catch (error) {
             console.log(error)
             toast.error(error.message)
+        } finally {
+            bookingLock.current = false
+            setIsBooking(false)
         }
 
     }
@@ -177,7 +192,9 @@ const Appointment = () => {
                     ))}
                 </div>
 
-                <button onClick={bookAppointment} className='bg-primary text-white text-sm font-light px-20 py-3 rounded-full my-6'>Book an appointment</button>
+                <button disabled={isBooking} onClick={bookAppointment} className={`bg-primary text-white text-sm font-light px-20 py-3 rounded-full my-6 ${isBooking ? 'opacity-60 cursor-not-allowed' : ''}`}>
+                    {isBooking ? 'Booking...' : 'Book an appointment'}
+                </button>
             </div>
 
             {/* Listing Releated Doctors */}

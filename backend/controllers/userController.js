@@ -136,47 +136,48 @@ const bookAppointment = async (req, res) => {
     try {
 
         const { userId, docId, slotDate, slotTime } = req.body
-        const docData = await doctorModel.findById(docId).select("-password")
+        const slotPath = `slots_booked.${slotDate}`
 
-        if (!docData.available) {
-            return res.json({ success: false, message: 'Doctor Not Available' })
-        }
+        // Atomically reserve the slot. The availability check and reservation happen
+        // in one database operation, so two simultaneous requests cannot book it.
+        const docData = await doctorModel.findOneAndUpdate(
+            {
+                _id: docId,
+                available: true,
+                [slotPath]: { $ne: slotTime }
+            },
+            { $addToSet: { [slotPath]: slotTime } },
+            { new: true }
+        ).select("-password")
 
-        let slots_booked = docData.slots_booked
-
-        // checking for slot availablity 
-        if (slots_booked[slotDate]) {
-            if (slots_booked[slotDate].includes(slotTime)) {
-                return res.json({ success: false, message: 'Slot Not Available' })
-            }
-            else {
-                slots_booked[slotDate].push(slotTime)
-            }
-        } else {
-            slots_booked[slotDate] = []
-            slots_booked[slotDate].push(slotTime)
+        if (!docData) {
+            return res.json({ success: false, message: 'Doctor or slot not available' })
         }
 
         const userData = await userModel.findById(userId).select("-password")
 
-        delete docData.slots_booked
+        const appointmentDoctorData = docData.toObject()
+        delete appointmentDoctorData.slots_booked
 
         const appointmentData = {
             userId,
             docId,
             userData,
-            docData,
+            docData: appointmentDoctorData,
             amount: docData.fees,
             slotTime,
             slotDate,
             date: Date.now()
         }
 
-        const newAppointment = new appointmentModel(appointmentData)
-        await newAppointment.save()
-
-        // save new slots data in docData
-        await doctorModel.findByIdAndUpdate(docId, { slots_booked })
+        try {
+            const newAppointment = new appointmentModel(appointmentData)
+            await newAppointment.save()
+        } catch (error) {
+            // Do not leave a slot blocked if saving its appointment fails.
+            await doctorModel.findByIdAndUpdate(docId, { $pull: { [slotPath]: slotTime } })
+            throw error
+        }
 
         res.json({ success: true, message: 'Appointment Booked' })
 
